@@ -1,0 +1,43 @@
+{
+  "tables": {
+    "users": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY AUTOINCREMENT",
+        "username": "TEXT UNIQUE NOT NULL",
+        "password_hash": "TEXT NOT NULL"
+      },
+      "notes": "MVP has one hardcoded user. Password stored as SHA-256 hash."
+    },
+    "boards": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY AUTOINCREMENT",
+        "user_id": "INTEGER NOT NULL REFERENCES users(id)",
+        "name": "TEXT NOT NULL DEFAULT 'My Board'"
+      },
+      "notes": "MVP: one board per user."
+    },
+    "columns": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY AUTOINCREMENT",
+        "board_id": "INTEGER NOT NULL REFERENCES boards(id)",
+        "title": "TEXT NOT NULL",
+        "position": "INTEGER NOT NULL"
+      },
+      "notes": "Ordered by position. Five default columns created with each board."
+    },
+    "cards": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY AUTOINCREMENT",
+        "column_id": "INTEGER NOT NULL REFERENCES columns(id)",
+        "title": "TEXT NOT NULL",
+        "details": "TEXT NOT NULL DEFAULT ''",
+        "position": "INTEGER NOT NULL"
+      },
+      "notes": "Ordered by position within column. Moved between columns by updating column_id and position."
+    }
+  },
+  "defaults": {
+    "user": { "username": "user", "password": "password" },
+    "columns": ["Backlog", "Discovery", "In Progress", "Review", "Done"]
+  }
+}

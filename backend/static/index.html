@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head><title>PM App</title></head>
+<body>
+  <h1>PM App - Hello World</h1>
+  <p id="status">Checking API...</p>
+  <script>
+    fetch('/api/health')
+      .then(r => r.json())
+      .then(data => {
+        document.getElementById('status').textContent = 'API status: ' + data.status;
+      })
+      .catch(() => {
+        document.getElementById('status').textContent = 'API unreachable';
+      });
+  </script>
+</body>
+</html>
