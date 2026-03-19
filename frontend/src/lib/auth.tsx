@@ -1,10 +1,12 @@
 "use client";
 
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
+import { apiLogin, apiRegister } from "@/lib/api";
 
 type AuthContextType = {
   token: string | null;
   login: (username: string, password: string) => Promise<string | null>;
+  register: (username: string, password: string, displayName: string) => Promise<string | null>;
   logout: () => void;
 };
 
@@ -24,18 +26,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const login = useCallback(async (username: string, password: string): Promise<string | null> => {
-    const res = await fetch("/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-    if (!res.ok) {
-      const data = await res.json();
-      return data.detail || "Login failed";
-    }
-    const { token: t } = await res.json();
-    sessionStorage.setItem("token", t);
-    setToken(t);
+    const result = await apiLogin(username, password);
+    if ("error" in result) return result.error;
+    sessionStorage.setItem("token", result.token);
+    setToken(result.token);
+    return null;
+  }, []);
+
+  const register = useCallback(async (username: string, password: string, displayName: string): Promise<string | null> => {
+    const result = await apiRegister(username, password, displayName);
+    if ("error" in result) return result.error;
+    sessionStorage.setItem("token", result.token);
+    setToken(result.token);
     return null;
   }, []);
 
@@ -51,7 +53,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [token]);
 
   return (
-    <AuthContext.Provider value={{ token, login, logout }}>
+    <AuthContext.Provider value={{ token, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

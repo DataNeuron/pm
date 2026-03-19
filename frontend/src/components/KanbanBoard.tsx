@@ -15,22 +15,33 @@ import { useAuth } from "@/lib/auth";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
 import { ChatSidebar } from "@/components/ChatSidebar";
+import { BoardSelector } from "@/components/BoardSelector";
+import { CardEditModal } from "@/components/CardEditModal";
 import {
   fetchBoard,
+  fetchLabels,
+  fetchUserProfile,
   renameColumn as apiRenameColumn,
   createCard as apiCreateCard,
+  updateCard as apiUpdateCard,
   moveCard as apiMoveCard,
   deleteCard as apiDeleteCard,
   type ApiBoard,
   type ApiCard,
+  type CardLabel,
+  type UserProfile,
 } from "@/lib/api";
 
 export const KanbanBoard = () => {
   const { logout } = useAuth();
   const [board, setBoard] = useState<ApiBoard | null>(null);
+  const [activeBoardId, setActiveBoardId] = useState<number | null>(null);
   const [activeCard, setActiveCard] = useState<ApiCard | null>(null);
+  const [editingCard, setEditingCard] = useState<ApiCard | null>(null);
+  const [boardLabels, setBoardLabels] = useState<CardLabel[]>([]);
   const [loading, setLoading] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
+  const [user, setUser] = useState<UserProfile | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -38,10 +49,13 @@ export const KanbanBoard = () => {
     })
   );
 
-  const loadBoard = useCallback(async () => {
+  const loadBoard = useCallback(async (boardId?: number) => {
     try {
-      const data = await fetchBoard();
+      const data = await fetchBoard(boardId);
       setBoard(data);
+      setActiveBoardId(data.id);
+      const labels = await fetchLabels(data.id);
+      setBoardLabels(labels);
     } catch {
       logout();
     } finally {
@@ -51,20 +65,26 @@ export const KanbanBoard = () => {
 
   useEffect(() => {
     loadBoard();
+    fetchUserProfile().then(setUser).catch(() => {});
   }, [loadBoard]);
 
-  const findCardColumn = (cardId: string) => {
+  const handleSelectBoard = (boardId: number) => {
+    setLoading(true);
+    loadBoard(boardId);
+  };
+
+  const findCardColumn = (cardStringId: string) => {
     if (!board) return null;
-    const numId = parseInt(cardId.replace("card-", ""));
+    const numId = parseInt(cardStringId.replace("card-", ""));
     for (const col of board.columns) {
       if (col.cards.some((c) => c.id === numId)) return col;
     }
     return null;
   };
 
-  const findCard = (cardId: string) => {
+  const findCard = (cardStringId: string) => {
     if (!board) return null;
-    const numId = parseInt(cardId.replace("card-", ""));
+    const numId = parseInt(cardStringId.replace("card-", ""));
     for (const col of board.columns) {
       const card = col.cards.find((c) => c.id === numId);
       if (card) return card;
@@ -74,8 +94,7 @@ export const KanbanBoard = () => {
 
   const handleDragStart = (event: DragStartEvent) => {
     const id = event.active.id as string;
-    const card = findCard(id);
-    setActiveCard(card || null);
+    setActiveCard(findCard(id) || null);
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
@@ -103,8 +122,7 @@ export const KanbanBoard = () => {
       targetCol = findCardColumn(overId) || undefined;
       if (!targetCol) return;
       const overNumId = parseInt(overId.replace("card-", ""));
-      const overIndex = targetCol.cards.findIndex((c) => c.id === overNumId);
-      targetPos = overIndex;
+      targetPos = targetCol.cards.findIndex((c) => c.id === overNumId);
     }
 
     if (!targetCol) return;
@@ -128,49 +146,58 @@ export const KanbanBoard = () => {
     await apiMoveCard(activeNumId, targetCol.id, targetPos);
   };
 
-  const handleRenameColumn = async (columnId: string, title: string) => {
-    const numId = parseInt(columnId.replace("col-", ""));
+  const handleRenameColumn = async (columnId: number, title: string) => {
     setBoard((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
         columns: prev.columns.map((c) =>
-          c.id === numId ? { ...c, title } : c
+          c.id === columnId ? { ...c, title } : c
         ),
       };
     });
-    await apiRenameColumn(numId, title);
+    await apiRenameColumn(columnId, title);
   };
 
-  const handleAddCard = async (columnId: string, title: string, details: string) => {
-    const numId = parseInt(columnId.replace("col-", ""));
-    const card = await apiCreateCard(numId, title, details || "No details yet.");
+  const handleAddCard = async (columnId: number, title: string, details: string) => {
+    const card = await apiCreateCard(columnId, title, details || "No details yet.");
     setBoard((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
         columns: prev.columns.map((c) =>
-          c.id === numId ? { ...c, cards: [...c.cards, card] } : c
+          c.id === columnId ? { ...c, cards: [...c.cards, card] } : c
         ),
       };
     });
   };
 
-  const handleDeleteCard = async (columnId: string, cardId: string) => {
-    const numCardId = parseInt(cardId.replace("card-", ""));
-    const numColId = parseInt(columnId.replace("col-", ""));
+  const handleDeleteCard = async (columnId: number, cardId: number) => {
     setBoard((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
         columns: prev.columns.map((c) =>
-          c.id === numColId
-            ? { ...c, cards: c.cards.filter((card) => card.id !== numCardId) }
+          c.id === columnId
+            ? { ...c, cards: c.cards.filter((card) => card.id !== cardId) }
             : c
         ),
       };
     });
-    await apiDeleteCard(numCardId);
+    await apiDeleteCard(cardId);
+  };
+
+  const handleEditCard = (card: ApiCard) => {
+    setEditingCard(card);
+  };
+
+  const handleSaveCard = async (cardId: number, data: {
+    title: string; details: string; icon: string;
+    priority: string; due_date: string; label_ids: number[];
+  }) => {
+    await apiUpdateCard(cardId, data);
+    setEditingCard(null);
+    await loadBoard(activeBoardId || undefined);
   };
 
   if (loading) {
@@ -193,17 +220,22 @@ export const KanbanBoard = () => {
           <div className="flex flex-wrap items-start justify-between gap-6">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.35em] text-[var(--gray-text)]">
-                Single Board Kanban
+                Project Management
               </p>
               <h1 className="mt-3 font-display text-4xl font-semibold text-[var(--navy-dark)]">
                 Kanban Studio
               </h1>
-              <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--gray-text)]">
-                Keep momentum visible. Rename columns, drag cards between stages,
-                and capture quick notes without getting buried in settings.
-              </p>
+              {user && (
+                <p className="mt-1 text-sm text-[var(--gray-text)]">
+                  Welcome back, {user.display_name}
+                </p>
+              )}
             </div>
             <div className="flex items-start gap-3">
+              <BoardSelector
+                activeBoardId={activeBoardId}
+                onSelectBoard={handleSelectBoard}
+              />
               <button
                 type="button"
                 onClick={() => setChatOpen(!chatOpen)}
@@ -228,6 +260,7 @@ export const KanbanBoard = () => {
               >
                 <span className="h-2 w-2 rounded-full bg-[var(--accent-yellow)]" />
                 {column.title}
+                <span className="text-[var(--gray-text)]">({column.cards.length})</span>
               </div>
             ))}
           </div>
@@ -243,32 +276,18 @@ export const KanbanBoard = () => {
             {board.columns.map((column) => (
               <KanbanColumn
                 key={column.id}
-                column={{
-                  id: `col-${column.id}`,
-                  title: column.title,
-                  cardIds: column.cards.map((c) => `card-${c.id}`),
-                }}
-                cards={column.cards.map((c) => ({
-                  id: `card-${c.id}`,
-                  title: c.title,
-                  details: c.details,
-                }))}
+                column={column}
                 onRename={handleRenameColumn}
                 onAddCard={handleAddCard}
                 onDeleteCard={handleDeleteCard}
+                onEditCard={handleEditCard}
               />
             ))}
           </section>
           <DragOverlay>
             {activeCard ? (
               <div className="w-[260px]">
-                <KanbanCardPreview
-                  card={{
-                    id: `card-${activeCard.id}`,
-                    title: activeCard.title,
-                    details: activeCard.details,
-                  }}
-                />
+                <KanbanCardPreview card={activeCard} />
               </div>
             ) : null}
           </DragOverlay>
@@ -278,8 +297,18 @@ export const KanbanBoard = () => {
       <ChatSidebar
         isOpen={chatOpen}
         onClose={() => setChatOpen(false)}
-        onBoardChanged={loadBoard}
+        onBoardChanged={() => loadBoard(activeBoardId || undefined)}
+        boardId={activeBoardId || undefined}
       />
+
+      {editingCard && (
+        <CardEditModal
+          card={editingCard}
+          boardLabels={boardLabels}
+          onSave={handleSaveCard}
+          onClose={() => setEditingCard(null)}
+        />
+      )}
     </div>
   );
 };

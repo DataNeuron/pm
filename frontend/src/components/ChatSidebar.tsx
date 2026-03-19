@@ -7,9 +7,10 @@ type ChatSidebarProps = {
   isOpen: boolean;
   onClose: () => void;
   onBoardChanged: () => void;
+  boardId?: number;
 };
 
-export const ChatSidebar = ({ isOpen, onClose, onBoardChanged }: ChatSidebarProps) => {
+export const ChatSidebar = ({ isOpen, onClose, onBoardChanged, boardId }: ChatSidebarProps) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,7 +32,7 @@ export const ChatSidebar = ({ isOpen, onClose, onBoardChanged }: ChatSidebarProp
     setLoading(true);
 
     try {
-      const res = await sendChat(updatedMessages);
+      const res = await sendChat(updatedMessages, boardId);
       const assistantMsg: ChatMessage = { role: "assistant", content: res.response };
       setMessages([...updatedMessages, assistantMsg]);
       if (res.board_changed) {
@@ -51,7 +52,6 @@ export const ChatSidebar = ({ isOpen, onClose, onBoardChanged }: ChatSidebarProp
         isOpen ? "translate-x-0" : "translate-x-full"
       }`}
     >
-      {/* Header */}
       <div className="flex items-center justify-between border-b border-[var(--stroke)] px-5 py-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--gray-text)]">
@@ -70,7 +70,6 @@ export const ChatSidebar = ({ isOpen, onClose, onBoardChanged }: ChatSidebarProp
         </button>
       </div>
 
-      {/* Messages */}
       <div className="flex-1 overflow-y-auto px-5 py-4">
         {messages.length === 0 && (
           <p className="text-center text-sm text-[var(--gray-text)]">
@@ -103,7 +102,6 @@ export const ChatSidebar = ({ isOpen, onClose, onBoardChanged }: ChatSidebarProp
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input */}
       <form
         onSubmit={handleSubmit}
         className="border-t border-[var(--stroke)] px-5 py-4"
